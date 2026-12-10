@@ -61,6 +61,7 @@ Reject the plan when any check fails:
 
 - Default Claude command: `claude --print`.
 - Override command with `--cmd "claude-code --print"` or environment variable `CLAUDE_PLANNER_CMD`.
+- Default subprocess timeout is 600 s (`--timeout-seconds`); raise it for large plans.
 - Use `--pretty` for human-readable output.
 - Use `--raw-output-file <path>` to debug malformed model output.
 

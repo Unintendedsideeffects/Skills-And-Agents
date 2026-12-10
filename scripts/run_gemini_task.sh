@@ -14,7 +14,7 @@ Options:
   --workdir <path>            Working directory (default: current directory)
   --model <name>              Gemini model override (default: CLI default)
   --output-format <fmt>       text|json|stream-json (default: stream-json)
-  --timeout <seconds>         Attempt timeout in seconds (default: 900)
+  --timeout <seconds>         Attempt timeout in seconds (default: 1200)
   --retries <count>           Retry count after first attempt (default: 1)
   --backoff <seconds>         Base sleep between retries (default: 5)
   --output <path>             Save full stdout/stderr log to file
@@ -43,7 +43,7 @@ PROMPT_FILE=""
 WORKDIR="$(pwd)"
 MODEL=""
 OUTPUT_FORMAT="stream-json"
-TIMEOUT_SECONDS=900
+TIMEOUT_SECONDS=1200
 RETRIES=1
 BACKOFF_SECONDS=5
 OUTPUT_LOG=""

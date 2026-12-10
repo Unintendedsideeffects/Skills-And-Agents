@@ -16,7 +16,7 @@ Options:
   --fallback-model <name>     Fallback model for overload (default: haiku)
   --effort <low|medium|high>  Claude effort level (default: medium)
   --output-format <fmt>       text|json|stream-json (default: stream-json)
-  --timeout <seconds>         Attempt timeout in seconds (default: 1200)
+  --timeout <seconds>         Attempt timeout in seconds (default: 1800)
   --retries <count>           Retry count after first attempt (default: 1)
   --backoff <seconds>         Base sleep between retries (default: 5)
   --output <path>             Save full stdout/stderr log to file
@@ -47,7 +47,7 @@ MODEL="sonnet"
 FALLBACK_MODEL="haiku"
 EFFORT="medium"
 OUTPUT_FORMAT="stream-json"
-TIMEOUT_SECONDS=1200
+TIMEOUT_SECONDS=1800
 RETRIES=1
 BACKOFF_SECONDS=5
 OUTPUT_LOG=""

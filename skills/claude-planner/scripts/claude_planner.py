@@ -52,8 +52,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--timeout-seconds",
         type=int,
-        default=180,
-        help="Subprocess timeout when running Claude.",
+        default=600,
+        help="Subprocess timeout when running Claude (seconds, default 600).",
     )
     parser.add_argument(
         "--raw-output-file",

@@ -21,7 +21,11 @@ Options:
 
 Notes:
   - In auto mode: Claude is attempted first, then Gemini on failure.
-  - Profile controls timeout/retry/effort defaults.
+  - Profile controls timeout/retry/effort defaults (per attempt):
+      small    claude effort=low    timeout 900s   | gemini timeout 600s
+      default  claude effort=medium timeout 1800s  | gemini timeout 1200s
+      deep     claude effort=high   timeout 3600s  | gemini timeout 2400s
+    A run that hits the timeout is cut off, so size the profile to the task.
 EOF
 }
 
@@ -123,35 +127,35 @@ else
 fi
 
 claude_effort="medium"
-claude_timeout=1200
+claude_timeout=1800
 claude_retries=1
 claude_backoff=5
 claude_fallback="haiku"
 
-gemini_timeout=900
+gemini_timeout=1200
 gemini_retries=1
 gemini_backoff=5
 
 case "$PROFILE" in
   small)
     claude_effort="low"
-    claude_timeout=420
-    claude_retries=2
+    claude_timeout=900
+    claude_retries=1
     claude_backoff=4
     claude_fallback="haiku"
-    gemini_timeout=360
-    gemini_retries=2
+    gemini_timeout=600
+    gemini_retries=1
     gemini_backoff=4
     ;;
   default)
     ;;
   deep)
     claude_effort="high"
-    claude_timeout=2400
+    claude_timeout=3600
     claude_retries=1
     claude_backoff=8
     claude_fallback="haiku"
-    gemini_timeout=1800
+    gemini_timeout=2400
     gemini_retries=1
     gemini_backoff=8
     ;;
