@@ -53,10 +53,12 @@ if [ -z "$LOG" ]; then
 fi
 
 PROMPT="You are executing a precise implementation plan with zero prior context. \
-Read the brief at ${BRIEF} and follow it EXACTLY, step by step, in order. Run every \
-verification command and confirm the expected result before moving on. Honor all STOP \
-conditions verbatim — if one triggers, STOP and explain rather than improvising. Do \
-NOT run 'git commit', 'git push'. When finished, update any status row the brief names. \
+Read the brief at ${BRIEF} and work through it in order. The work is done when the \
+brief's verification gate passes; run it once at the end (and a step's own check along \
+the way only when it is cheap). If a STOP condition in the brief triggers, stop and \
+explain rather than improvising. Don't run 'git commit' or 'git push'. This run is cut \
+off after ${TIMEOUT}, so leave time for the final gate. When finished, update any \
+status row the brief names. \
 End your response with a SUMMARY section listing: (1) every file you created or \
 modified, (2) each verification gate and whether it passed with the key output line, \
 (3) any STOP condition hit.${INSTRUCTION:+ }${INSTRUCTION}"

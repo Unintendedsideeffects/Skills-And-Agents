@@ -40,7 +40,7 @@ Use this skill when command semantics matter. Skip it when plain file edits are 
 5. When a request can be satisfied either by CLI or raw file edits, choose the CLI only if it provides safer semantics or user-visible parity with Obsidian behavior
 6. Use vault-relative paths for Obsidian commands
 7. Quote `key=value` arguments when values contain spaces
-8. Verify results with a follow-up read/list command after writes when practical
+8. After a batch of writes, verify once with a follow-up read/list command when practical
 9. If the CLI is noisy in this environment, summarize the meaningful result instead of relaying wrapper noise
 
 ## Command Shape
@@ -114,7 +114,7 @@ obsidian sync:history path="Projects/Plan.md"
 1. Confirm the target vault when needed
 2. Inspect current state with a read/list/search command
 3. Execute the minimal Obsidian CLI command that satisfies the request
-4. Verify the result with a second CLI command
+4. Verify the final state once with a read/list command (after the last write, not after each one)
 5. Report the meaningful outcome, not the raw wrapper noise
 
 ## Decision Boundary

@@ -11,7 +11,7 @@ fi
 
 PROMPT=$(cat <<EOF
 You are reviewing a git branch diff in the current repository.
-Compare ${RANGE} and produce a concise code review findings list ordered by severity.
+Compare ${RANGE} and produce a concise code review findings list ordered by severity, so the author can decide whether the change is safe to merge.
 Focus on: ${FOCUS}
 Output requirements:
 - findings first, ordered by severity

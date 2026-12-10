@@ -106,7 +106,7 @@ if [ -z "$AGENT" ]; then
   fi
 fi
 
-COMMON="You are a delegated executor with zero prior context. Work only on the bounded task below. You are not alone in the codebase: preserve all unrelated and pre-existing work, and never revert edits made by others. Follow every applicable AGENTS.md or repository instruction. Do not run git commit, git push, publish, deploy, open issues, or perform external writes. Stop and explain instead of expanding ambiguous scope. End with a SUMMARY listing files read or changed, verification performed, and unresolved limits."
+COMMON="You are a delegated executor with zero prior context. Work only on the bounded task below. You are not alone in the codebase: preserve all unrelated and pre-existing work, and never revert edits made by others. Follow the repository's AGENTS.md or CLAUDE.md where they apply. Do not run git commit, git push, publish, deploy, open issues, or perform external writes. Stop and explain instead of expanding ambiguous scope. This run is cut off after ${TIMEOUT}. End with a SUMMARY listing files read or changed, verification performed, and unresolved limits."
 
 if [ "$MODE" = "read" ]; then
   POSTURE="This is a read-only task. Do not edit, create, delete, rename, or format files. Do not run mutating shell commands. Support conclusions with precise file references."
@@ -115,7 +115,7 @@ else
 fi
 
 if [ -n "$BRIEF" ]; then
-  TASK="The complete task brief is attached as a file. Read it fully and follow it exactly."
+  TASK="The complete task brief is attached as a file. Read it and follow it; the work is done when its completion criteria are met."
 else
   TASK="$PROMPT"
 fi

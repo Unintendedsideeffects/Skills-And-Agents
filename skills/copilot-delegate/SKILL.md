@@ -40,6 +40,7 @@ Use this shape for each prompt file:
 
 ```text
 Task: <one concrete objective>
+Why: <what this is for, so Copilot can make sensible judgment calls>
 
 Allowed files:
 - /abs/path/one
@@ -50,6 +51,9 @@ Constraints:
 - Do not push.
 - Do not run broad formatting or unrelated cleanup.
 - <project-specific build/test constraint>
+
+Done when:
+- <the build/test command to run once at the end, and what a pass looks like>
 
 Deliverable:
 - Implement the change.

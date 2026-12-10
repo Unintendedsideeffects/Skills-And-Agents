@@ -6,14 +6,14 @@ description: Delegate a bounded analysis or implementation task to the OpenCode 
 # OpenCode delegate
 
 Use OpenCode as a bounded executor. The parent agent remains responsible for scope,
-authorization, reviewing every change, and running the decisive verification gates.
+authorization, reviewing the final diff, and running the decisive verification gates.
 OpenCode's exit code and final summary are evidence, not a success verdict.
 
 ## Prepare the delegation
 
 Write a self-contained prompt or brief that states:
 
-- the concrete outcome and done criteria;
+- the concrete outcome, why it is wanted, and the done criteria;
 - the exact working directory and owned files/modules;
 - known pre-existing changes that must be preserved;
 - allowed side effects and whether the task is read-only or may edit files;
@@ -109,7 +109,7 @@ After every run:
    tools appropriate to the assigned mode.
 2. Compare the current status and diff with the preflight snapshot. Never revert or
    stage unrelated work.
-3. Inspect every delegated edit locally. Check scope, error paths, tests, generated
+3. Review the final diff once, as a whole. Check scope, error paths, tests, generated
    files, and repository instructions.
 4. Run the decisive gates yourself. Do not rely solely on gates reported by OpenCode.
 5. Report the model, exit status, files changed, gates run, and any unresolved limits.

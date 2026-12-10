@@ -22,13 +22,13 @@ product, the same way it is for a handoff plan.
 - The work is bounded and specifiable: known files, known verification command.
 - You want parallelism across **disjoint** write scopes (one agy per scope).
 
-Do NOT use agy for exploratory work, anything where the spec is fuzzy, or tasks where
+Don't use agy for exploratory work, anything where the spec is fuzzy, or tasks where
 you can't state a machine-checkable done-criterion. Specify it first (or write an
 `improve`-style plan), then delegate.
 
 ## Dispatch mechanics
 
-### The one rule that bites: do NOT `nohup … &` inside a tracked background task
+### The one rule that bites: don't `nohup … &` inside a tracked background task
 
 Run `agy` **directly** as the background command so the harness tracks agy's real
 lifetime and notifies you when **agy** exits:
@@ -237,7 +237,7 @@ git config core.hooksPath scripts/hooks   # RESTORE when done — don't leave ho
 
 ## Review checklist (what actually catches things)
 
-- **Re-derive every arithmetic/layout value** agy produced from the source metrics —
+- **Re-derive the arithmetic/layout values** agy produced from the source metrics —
   "compiles but wrong" is Flash's dominant failure mode.
 - **Diff build-config files even if out of scope** — agy tooling has round-tripped
   `platformio.ini`/INI files through a parser, stripping comments and injecting stray
@@ -284,7 +284,7 @@ Every entry is timestamped and self-contained, because the reader has no session
 Append only, newest at the bottom; never rewrite someone else's entry — change its
 **Status** line instead. Reviewers sweep the open entries when planning the next wave.
 
-**Register location**: the project's tracked findings file. It MUST be a path that is
+**Register location**: the project's tracked findings file. It has to be a path that is
 committed to the repo — a scratch directory or a gitignored tree does not reach other
 clones, worktrees, or humans, which defeats the purpose. Check the project's
 `CLAUDE.md` for the path before dispatching, and tell the agent the absolute path in
@@ -311,13 +311,14 @@ regression occurring twice, and the second one earns documentation of the gap.
 ## Prompt template
 
 ```text
-You are executing a precise implementation plan with zero prior context. Read the
-brief at <ABS PATH> and follow it EXACTLY, step by step, in order. Run every
-verification command and confirm the expected result before moving on. The primary
-gate is <COMMAND> run from <DIR> — it must <EXPECTED>. Honor all STOP conditions
-verbatim — if one triggers, STOP and explain rather than improvising. Do NOT run
-"git commit", "git push", or <FORBIDDEN BUILD>. Your working directory is <DIR>.
-When finished, update <STATUS LOCATION>.
+You are executing an implementation plan with zero prior context. Goal and why:
+<ONE OR TWO SENTENCES: what this change is for and who relies on it>. Read the brief
+at <ABS PATH> and work through it in order. The work is done when the primary gate,
+<COMMAND> run from <DIR>, <EXPECTED>; run it once at the end, and run a step's own
+check as you go only when it is cheap. If a STOP condition in the brief triggers, stop
+and explain rather than improvising. Don't run "git commit", "git push", or
+<FORBIDDEN BUILD>. Your working directory is <DIR>. This run is cut off after
+<TIMEOUT>, so leave time for the final gate. When finished, update <STATUS LOCATION>.
 
 If you notice a problem OUTSIDE your scope, do NOT fix it. Record it: append a
 timestamped entry to <FINDINGS REGISTER ABS PATH> using the format already in that

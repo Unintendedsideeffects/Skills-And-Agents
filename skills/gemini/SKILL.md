@@ -11,8 +11,8 @@ Delegate a task to Gemini CLI in yolo (auto-approve) mode, then validate and eva
 
 ### 1) Prepare the prompt
 
-- Restate the task as a single, focused instruction.
-- Include relevant file paths, constraints, and expected outputs.
+- Restate the task as a single, focused instruction, with the goal and why it is wanted.
+- Include relevant file paths, constraints, and the completion criteria (what command should pass, what output is expected).
 - Keep the prompt concrete — Gemini will act on it directly without further confirmation.
 
 ### 2) Choose execution path
@@ -36,7 +36,7 @@ The script validates that `gemini` is on PATH and runs `gemini --yolo --prompt "
 
 ### 3) Review the result
 
-After Gemini finishes, inspect what changed:
+After Gemini finishes, inspect what changed once, as a whole:
 
 ```bash
 git status -sb
