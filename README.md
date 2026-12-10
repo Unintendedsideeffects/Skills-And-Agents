@@ -204,10 +204,10 @@ An Obsidian expert with years of experience in knowledge management. Applies str
 **Model:** Sonnet
 **Use When:** You need syntax-aware code search, refactoring, or transformations
 
-A syntax-aware code transformation specialist. Always prefers AST-based operations over plain text search for safer, more precise code modifications.
+A syntax-aware code transformation specialist. Prefers AST-based operations for syntax-dependent changes (plain-text tools are fine for plain-text lookups) for safer, more precise code modifications.
 
 **Approach:**
-- AST-first workflow (never regex when AST is available)
+- AST-first workflow for syntax-dependent changes (regex only when text is all you need)
 - Safety-first with preview before apply
 - Language-specific pattern expertise (Rust, Java, Python, TypeScript/JavaScript)
 - Codemod generation for complex refactors

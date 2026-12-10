@@ -26,9 +26,21 @@ scripts/run_agent_task.sh --provider auto --profile default --prompt-file /tmp/t
 
 ## Profiles
 
-- `small`: fast iterations, short timeout, extra retries.
+Limits are per attempt. A run that hits its timeout is killed, so a profile that is
+too tight wastes the whole attempt; pick the profile for the task, not for the budget.
+
+| Profile | Claude effort | Claude timeout | Gemini timeout | Retries |
+|---|---|---|---|---|
+| `small` | low | 900 s | 600 s | 1 |
+| `default` | medium | 1800 s | 1200 s | 1 |
+| `deep` | high | 3600 s | 2400 s | 1 |
+
+- `small`: quick, narrow tasks.
 - `default`: balanced for normal implementation tasks.
-- `deep`: longer timeout and higher Claude effort for larger refactors.
+- `deep`: more time and higher Claude effort for larger refactors.
+
+Effort is the lever for how hard the model thinks: raise `--effort` for harder work
+instead of adding "be extra careful" style wording to the prompt.
 
 ## Examples
 
@@ -66,14 +78,36 @@ scripts/run_agent_task.sh \
 
 For both providers, keep prompts scoped and bounded:
 
-1. repository path and branch
-2. exact file scope
-3. behavior constraints
-4. explicit test commands
-5. explicit commit/no-commit instruction
-6. exact expected return format
+1. the goal, and why it matters (so the agent can make sensible judgment calls)
+2. repository path and branch
+3. exact file scope
+4. behavior constraints
+5. completion criteria: the test command(s) and what a pass looks like
+6. explicit commit/no-commit instruction
+7. the time limit the run actually has, and the expected return format
 
 Avoid broad multi-goal prompts for a single run. Split large work into sequential slices.
+
+## Harness design notes
+
+Measured on agent harnesses (Dec 2026). When writing or editing prompts, skills and
+agent definitions in this repo:
+
+- A reviewer that checks every tool call costs about +89% with no gain. Verify the
+  finished work once, against the completion criteria, not every step.
+- Forcing delegation to a specialist subagent costs about +55%. Delegate when the work
+  is genuinely parallel or isolated; otherwise one agent with general tools (shell,
+  SQL) is enough.
+- "Be extra careful" style boosters cost about +11%. Use the effort setting and clear
+  completion criteria instead of emphasis (IMPORTANT / MUST / CRITICAL / ALWAYS).
+- A token or time budget that is too tight resolves far fewer late tasks (41% vs 100%
+  with enough room). State the real limits and leave headroom.
+- What works: give the goal, the why and clear completion criteria; prefer general
+  tools over narrow single-purpose ones; show real time and token limits.
+- Safety rules (no push, no secrets, scoped writes) stay, stated plainly once.
+
+Claude Code 2.1.x bundles `/claude-api harness-audit`; it runs a model, so it was not
+used for this pass.
 
 ## Notes
 
