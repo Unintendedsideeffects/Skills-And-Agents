@@ -67,7 +67,8 @@ Override via `--model` flag or `GEMINI_MODEL` env var.
 
 - `--yolo` skips all confirmation prompts. Gemini will write files immediately.
 - Always run in a clean git state so changes are easy to inspect and revert.
-- If the working tree is dirty before the run, stash first: `git stash`.
+- If the working tree is dirty before the run, don't stash it: give Gemini its own
+  git worktree (`git worktree add <path> <base>`) and run it there.
 
 ## Files
 
