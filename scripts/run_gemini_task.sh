@@ -6,7 +6,7 @@ show_help() {
   cat <<'EOF'
 Usage: scripts/run_gemini_task.sh [options]
 
-Run Gemini CLI in non-interactive mode with timeout/retry guardrails.
+Run Gemini CLI in non-interactive mode with timeout and retry guardrails.
 
 Options:
   --prompt <text>             Prompt text
@@ -15,10 +15,19 @@ Options:
   --model <name>              Gemini model override (default: CLI default)
   --output-format <fmt>       text|json|stream-json (default: stream-json)
   --timeout <seconds>         Attempt timeout in seconds (default: 1200)
-  --retries <count>           Retry count after first attempt (default: 1)
+  --retries <count>           Retry count after first attempt, for capacity/network
+                              failures only (default: 1)
+  --retry-on-timeout          Also retry when an attempt hits --timeout. Off by
+                              default: a timeout exits 124 so the caller decides
+                              (same as RETRY_ON_TIMEOUT=1)
   --backoff <seconds>         Base sleep between retries (default: 5)
   --output <path>             Save full stdout/stderr log to file
   -h, --help                  Show this help
+
+Exit codes:
+  0    success
+  124  an attempt hit --timeout (not retried unless --retry-on-timeout)
+  other  the CLI's own exit status
 
 Examples:
   scripts/run_gemini_task.sh --prompt "Reply with OK" --output-format text
@@ -47,6 +56,9 @@ TIMEOUT_SECONDS=1200
 RETRIES=1
 BACKOFF_SECONDS=5
 OUTPUT_LOG=""
+RETRY_ON_TIMEOUT="${RETRY_ON_TIMEOUT:-0}"
+[[ "$RETRY_ON_TIMEOUT" == 1 ]] || RETRY_ON_TIMEOUT=0
+TIMEOUT_EXIT_CODE=124
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -84,6 +96,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--retries requires a value"
       RETRIES="$2"
       shift 2
+      ;;
+    --retry-on-timeout)
+      RETRY_ON_TIMEOUT=1
+      shift
       ;;
     --backoff)
       [[ $# -ge 2 ]] || die "--backoff requires a value"
@@ -159,10 +175,20 @@ while (( attempt <= max_attempts )); do
   fi
 
   retry_reason=""
+  timed_out=0
   if [[ $exit_code -eq 124 || $exit_code -eq 137 ]]; then
-    retry_reason="timeout"
+    timed_out=1
+    if [[ "$RETRY_ON_TIMEOUT" == 1 ]]; then
+      retry_reason="timeout"
+    fi
   elif is_retryable_failure "$log_tmp"; then
     retry_reason="capacity/network"
+  fi
+
+  if (( timed_out )) && [[ -z "$retry_reason" ]]; then
+    echo "run_gemini_task.sh: attempt ${attempt}/${max_attempts} hit the ${TIMEOUT_SECONDS}s timeout; not retrying (exit ${TIMEOUT_EXIT_CODE}). The caller decides whether to retry, e.g. with a larger --timeout. Use --retry-on-timeout to retry here." >&2
+    rm -f "$log_tmp"
+    exit "$TIMEOUT_EXIT_CODE"
   fi
 
   if (( attempt < max_attempts )) && [[ -n "$retry_reason" ]]; then
@@ -175,5 +201,9 @@ while (( attempt <= max_attempts )); do
   fi
 
   rm -f "$log_tmp"
+  if (( timed_out )); then
+    echo "$(basename "$0"): timed out after ${max_attempts} attempt(s) (exit ${TIMEOUT_EXIT_CODE}); the caller decides whether to retry with a larger --timeout." >&2
+    exit "$TIMEOUT_EXIT_CODE"
+  fi
   exit "$exit_code"
 done

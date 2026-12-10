@@ -11,6 +11,7 @@ This project uses tuned wrappers for Claude and Gemini to reduce silent hangs an
 All wrappers provide:
 - hard per-attempt timeouts (`timeout`)
 - retry/backoff for capacity/network failures
+- no automatic retry when an attempt hits its timeout (see "Timeouts" below)
 - optional full log capture (`--output`)
 - fixed non-interactive mode with explicit flags
 
@@ -22,12 +23,15 @@ Use the unified wrapper:
 scripts/run_agent_task.sh --provider auto --profile default --prompt-file /tmp/task.txt
 ```
 
-`auto` tries Claude first, then Gemini if Claude fails.
+`auto` tries Claude first, then Gemini if Claude fails, except when Claude hit its
+timeout: that exits 124 straight away so the caller can decide.
 
 ## Profiles
 
 Limits are per attempt. A run that hits its timeout is killed, so a profile that is
 too tight wastes the whole attempt; pick the profile for the task, not for the budget.
+
+Retries below apply to capacity/network failures only.
 
 | Profile | Claude effort | Claude timeout | Gemini timeout | Retries |
 |---|---|---|---|---|
@@ -41,6 +45,20 @@ too tight wastes the whole attempt; pick the profile for the task, not for the b
 
 Effort is the lever for how hard the model thinks: raise `--effort` for harder work
 instead of adding "be extra careful" style wording to the prompt.
+
+## Timeouts
+
+When an attempt hits its `--timeout`, the wrapper stops and exits **124** with a
+message on stderr. It does not retry on its own: retrying a timed-out run with the
+same budget usually times out again. The calling agent or orchestrator decides
+whether to retry, for example with a larger `--timeout` or a bigger profile.
+
+To opt in to the old behaviour (retry timeouts like capacity failures), pass
+`--retry-on-timeout` or set `RETRY_ON_TIMEOUT=1`. If those retries are used up, the
+exit code is still 124.
+
+In `--provider auto`, a Claude timeout is not followed by a Gemini run unless
+`--retry-on-timeout` is set.
 
 ## Examples
 

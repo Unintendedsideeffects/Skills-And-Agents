@@ -17,10 +17,16 @@ Options:
   --model <name>           Override model passed to chosen provider
   --output-format <fmt>    text|json|stream-json (default: stream-json)
   --output <path>          Save wrapper output log
+  --retry-on-timeout       Also retry an attempt that hits its timeout (passed to
+                           the provider wrappers; default off, same as
+                           RETRY_ON_TIMEOUT=1)
   -h, --help               Show help
 
 Notes:
-  - In auto mode: Claude is attempted first, then Gemini on failure.
+  - In auto mode: Claude is attempted first, then Gemini on failure, except when
+    Claude hit its timeout (exit 124): that is passed straight through so the
+    caller decides. --retry-on-timeout lets auto mode fall back too.
+  - Exit codes: 0 success; 124 an attempt hit its timeout; other = the CLI's own.
   - Profile controls timeout/retry/effort defaults (per attempt):
       small    claude effort=low    timeout 900s   | gemini timeout 600s
       default  claude effort=medium timeout 1800s  | gemini timeout 1200s
@@ -49,6 +55,8 @@ WORKDIR="$(pwd)"
 MODEL_OVERRIDE=""
 OUTPUT_FORMAT="stream-json"
 OUTPUT_LOG=""
+RETRY_ON_TIMEOUT="${RETRY_ON_TIMEOUT:-0}"
+[[ "$RETRY_ON_TIMEOUT" == 1 ]] || RETRY_ON_TIMEOUT=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -86,6 +94,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--output-format requires a value"
       OUTPUT_FORMAT="$2"
       shift 2
+      ;;
+    --retry-on-timeout)
+      RETRY_ON_TIMEOUT=1
+      shift
       ;;
     --output)
       [[ $# -ge 2 ]] || die "--output requires a value"
@@ -188,6 +200,9 @@ run_claude() {
   if [[ -n "$OUTPUT_LOG" ]]; then
     args+=(--output "$OUTPUT_LOG")
   fi
+  if [[ "$RETRY_ON_TIMEOUT" == 1 ]]; then
+    args+=(--retry-on-timeout)
+  fi
   "$CLAUDE_SCRIPT" "${args[@]}"
 }
 
@@ -206,6 +221,9 @@ run_gemini() {
   if [[ -n "$OUTPUT_LOG" ]]; then
     args+=(--output "$OUTPUT_LOG")
   fi
+  if [[ "$RETRY_ON_TIMEOUT" == 1 ]]; then
+    args+=(--retry-on-timeout)
+  fi
   "$GEMINI_SCRIPT" "${args[@]}"
 }
 
@@ -223,6 +241,10 @@ case "$PROVIDER" in
     set -e
     if [[ $claude_exit -eq 0 ]]; then
       exit 0
+    fi
+    if [[ $claude_exit -eq 124 && "$RETRY_ON_TIMEOUT" != 1 ]]; then
+      echo "run_agent_task.sh: Claude hit its timeout (exit 124); not falling back to Gemini. The caller decides whether to retry, e.g. with a larger budget or another provider." >&2
+      exit 124
     fi
     echo "run_agent_task.sh: Claude failed (exit ${claude_exit}), falling back to Gemini" >&2
     run_gemini
