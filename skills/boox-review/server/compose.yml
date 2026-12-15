@@ -1,0 +1,21 @@
+name: boox-bridge
+services:
+  boox-bridge:
+    build: .
+    image: local/boox-bridge:1
+    container_name: boox-bridge
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8098:8098"
+    environment:
+      - BOOX_ROOT=/storage/boox
+      - TOKEN_FILE=/run/secrets/boox-bridge.token
+      - BOOX_FOOTER=${BOOX_FOOTER:-Boox Review}
+      - HOME=/tmp
+    volumes:
+      - ./data:/storage/boox
+      - ./boox-bridge.token:/run/secrets/boox-bridge.token:ro
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}

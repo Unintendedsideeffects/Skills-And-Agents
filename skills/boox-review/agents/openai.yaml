@@ -1,0 +1,4 @@
+interface:
+  display_name: "Boox Review"
+  short_description: "Send Markdown or PDF documents to an Onyx Boox tablet for stylus markup and pull back annotated pages for vision review."
+  default_prompt: "Use boox-review to send this document to the Boox Inbox for pen markup, or pull and inspect annotated pages with vision."

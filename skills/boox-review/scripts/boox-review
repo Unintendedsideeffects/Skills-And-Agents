@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""boox-review: Two-way Inkwell-style pen review CLI for Onyx Boox Note Air.
+
+Zero external dependencies (Python 3 stdlib only). Talks to a self-hosted
+boox-bridge server that syncs bidirectionally with an Onyx Boox tablet via Syncthing.
+"""
+import argparse
+import base64
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+CONFIG_PATH = Path(os.environ.get("BOOX_REVIEW_CONFIG", Path.home() / ".config/boox-review/config.json"))
+
+
+def load_config() -> tuple[str, str]:
+    url = os.environ.get("BOOX_BRIDGE_URL", "").strip()
+    token = os.environ.get("BOOX_BRIDGE_TOKEN", "").strip()
+    if (not url or not token) and CONFIG_PATH.is_file():
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        url = url or cfg.get("url", "").strip()
+        token = token or cfg.get("token", "").strip()
+    if not url or not token:
+        sys.exit(f"Missing boox-bridge config. Expected {CONFIG_PATH} with url and token.")
+    return url.rstrip("/"), token
+
+
+def api_json(method: str, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
+    base, token = load_config()
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Authorization": f"Bearer {token}"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"{base}{path}", data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")
+        sys.exit(f"HTTP {e.code} {method} {path}: {body}")
+
+
+def api_upload_pdf(pdf_path: Path, title: str, name: str, source: str, author: str) -> dict:
+    base, token = load_config()
+    boundary = f"----BooxReview{int(time.time() * 1000)}"
+    parts = []
+
+    def add_field(k: str, v: str):
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8")
+        )
+
+    add_field("title", title)
+    add_field("filename", name)
+    add_field("source", source)
+    add_field("author", author)
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f"Content-Disposition: form-data; name=\"file\"; filename=\"{pdf_path.name}\"\r\n"
+            f"Content-Type: application/pdf\r\n\r\n"
+        ).encode("utf-8")
+        + pdf_path.read_bytes()
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+
+    req = urllib.request.Request(
+        f"{base}/send-pdf",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code} POST /send-pdf: {e.read().decode('utf-8', errors='ignore')}")
+
+
+def cmd_send(args):
+    if args.file == "-":
+        md = sys.stdin.read()
+        title = args.title or "Review Document"
+        res = api_json(
+            "POST",
+            "/send",
+            {
+                "title": title,
+                "markdown": md,
+                "filename": args.name or None,
+                "source": args.source or "",
+                "author": args.author or "",
+                "decision_box": not args.no_decision_box,
+                "notes_page": not args.no_notes_page,
+            },
+        )
+    else:
+        p = Path(args.file)
+        if not p.is_file():
+            sys.exit(f"File not found: {p}")
+        if p.suffix.lower() == ".pdf":
+            res = api_upload_pdf(
+                p,
+                title=args.title or p.stem,
+                name=args.name or p.stem,
+                source=args.source or str(p.resolve()),
+                author=args.author or "",
+            )
+        else:
+            md = p.read_text(encoding="utf-8")
+            title = args.title or p.stem.replace("-", " ").replace("_", " ").title()
+            res = api_json(
+                "POST",
+                "/send",
+                {
+                    "title": title,
+                    "markdown": md,
+                    "filename": args.name or p.stem,
+                    "source": args.source or str(p.resolve()),
+                    "author": args.author or "",
+                    "decision_box": not args.no_decision_box,
+                    "notes_page": not args.no_notes_page,
+                },
+            )
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"Sent to Boox Inbox: {res['filename']} ({res['pages']} pages)")
+        print(f"  Boox path: {res['boox_path']} (open in NeoReader to annotate with stylus)")
+
+
+def cmd_list(args):
+    res = api_json("GET", "/list")
+    if args.json:
+        print(json.dumps(res, indent=2))
+        return
+    print("=== INBOX (Review PDFs) ===")
+    if not res["inbox"]:
+        print("  (empty)")
+    for it in res["inbox"]:
+        flag = "[ANNOTATED]" if it["annotated"] else "[pending]  "
+        print(f"  {flag} {it['filename']}  ({it['size'] // 1024} KB, mtime {it['mtime']})  title={it['title']!r}")
+    print("\n=== BOOX NOTES (Exported PDFs/Images) ===")
+    if not res["notes"]:
+        print("  (no exported PDFs/images in /sdcard/note yet)")
+    for it in res["notes"][:20]:
+        print(f"  {it['path']}  ({it['size'] // 1024} KB, mtime {it['mtime']})")
+
+
+def _ensure_pdf_name(name: str, folder: str) -> str:
+    if folder == "inbox" and not name.lower().endswith(".pdf"):
+        return name + ".pdf"
+    return name
+
+
+def cmd_status(args):
+    fname = _ensure_pdf_name(args.name, "inbox")
+    res = api_json("GET", f"/status/{urllib.parse.quote(fname)}")
+    if args.json:
+        print(json.dumps(res, indent=2))
+        return
+    state = "ANNOTATED" if res["annotated"] else "PENDING (no pen edits synced yet)"
+    print(f"{res['filename']}: {state}")
+    print(f"  Pages: {res['pages']} | PDF annots: {res['annotation_count']} | Changed pages: {res['changed_pages']}")
+    print(f"  Sent:  {res['sent_at']} | Modified: {res['mtime']}")
+
+
+def cmd_wait(args):
+    fname = _ensure_pdf_name(args.name, "inbox")
+    deadline = time.time() + args.timeout
+    while True:
+        res = api_json("GET", f"/status/{urllib.parse.quote(fname)}")
+        if res["annotated"]:
+            print(json.dumps(res, indent=2) if args.json else f"Annotated! Changed pages: {res['changed_pages']}")
+            return
+        if time.time() >= deadline:
+            sys.exit(f"Timed out waiting for annotations on {fname}")
+        time.sleep(args.interval)
+
+
+def cmd_pull(args):
+    folder = args.folder
+    rel = _ensure_pdf_name(args.name, folder)
+    q = urllib.parse.urlencode({"dpi": args.dpi, "pages": args.pages})
+    res = api_json("GET", f"/render/{folder}/{urllib.parse.quote(rel)}?{q}", timeout=120)
+
+    slug = Path(rel).stem
+    out_dir = Path(args.out) if args.out else Path("/tmp/boox-review") / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    written = []
+    for img in res["images"]:
+        tag = "annotated" if img.get("changed") else "page"
+        out_path = out_dir / f"p{img['page']:02d}-{tag}.png"
+        out_path.write_bytes(base64.b64decode(img["png_b64"]))
+        written.append((img["page"], img.get("changed", False), str(out_path)))
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "filename": res["filename"],
+                    "pages": res["pages"],
+                    "changed_pages": res.get("changed_pages", []),
+                    "annotation_count": res.get("annotation_count", 0),
+                    "files": [{"page": p, "changed": c, "path": fp} for p, c, fp in written],
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(f"Pulled {res['filename']} ({res['pages']} total pages, changed={res.get('changed_pages', [])}):")
+        for p, c, fp in written:
+            mark = " [CHANGED]" if c else ""
+            print(f"  Page {p:02d}{mark}: {fp}")
+
+
+def cmd_archive(args):
+    fname = _ensure_pdf_name(args.name, "inbox")
+    res = api_json("POST", f"/archive/{urllib.parse.quote(fname)}")
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"Archived {res['removed_from_inbox']} -> archive/{res['archived']} (removed from Boox Inbox)")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="boox-review", description="Two-way pen review CLI for Onyx Boox Note Air")
+    p.add_argument("--json", action="store_true", help="Output JSON")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s_send = sub.add_parser("send", help="Send a Markdown or PDF document to the Boox Inbox")
+    s_send.add_argument("file", help="Path to .md / .pdf file, or '-' for Markdown on stdin")
+    s_send.add_argument("--title", default="", help="Document title")
+    s_send.add_argument("--name", default="", help="Output filename slug (without .pdf)")
+    s_send.add_argument("--source", default="", help="Source repo/file label shown in header")
+    s_send.add_argument("--author", default="", help="Agent/author label (e.g. claude, codex, gemini)")
+    s_send.add_argument("--no-decision-box", action="store_true", help="Omit Review Decision checkboxes")
+    s_send.add_argument("--no-notes-page", action="store_true", help="Omit blank dotted sketch page at end")
+    s_send.set_defaults(func=cmd_send)
+
+    s_list = sub.add_parser("list", help="List Boox Inbox reviews and exported Boox Notes")
+    s_list.set_defaults(func=cmd_list)
+
+    s_stat = sub.add_parser("status", help="Check if an Inbox document has been annotated on the Boox")
+    s_stat.add_argument("name", help="Document filename (with or without .pdf)")
+    s_stat.set_defaults(func=cmd_status)
+
+    s_wait = sub.add_parser("wait", help="Poll until an Inbox document is annotated")
+    s_wait.add_argument("name", help="Document filename")
+    s_wait.add_argument("--timeout", type=int, default=1800, help="Max wait seconds (default 1800)")
+    s_wait.add_argument("--interval", type=int, default=10, help="Poll interval seconds (default 10)")
+    s_wait.set_defaults(func=cmd_wait)
+
+    s_pull = sub.add_parser("pull", help="Render annotated PDF/note pages to PNGs for vision inspection")
+    s_pull.add_argument("name", help="Document filename (inbox) or relative path (notes)")
+    s_pull.add_argument("--folder", choices=["inbox", "notes", "archive"], default="inbox")
+    s_pull.add_argument("--out", default="", help="Output directory for PNGs (default /tmp/boox-review/<slug>)")
+    s_pull.add_argument("--pages", default="all", help="'all', 'changed', or comma-separated page numbers")
+    s_pull.add_argument("--dpi", type=int, default=150, help="Render DPI (default 150)")
+    s_pull.set_defaults(func=cmd_pull)
+
+    s_arch = sub.add_parser("archive", help="Archive a reviewed PDF and remove it from Boox Inbox")
+    s_arch.add_argument("name", help="Document filename")
+    s_arch.set_defaults(func=cmd_archive)
+
+    args = p.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
